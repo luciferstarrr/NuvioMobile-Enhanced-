@@ -64,3 +64,20 @@ Nuvio's `StreamItem` already supports direct media URLs, source labels, addon id
 ### Next implementation gate
 
 Before adding runtime source files, compare the pinned CloudStream revision's Gradle plugin/Kotlin/AGP versions and required Android app dependencies against Nuvio's version catalog. Then extract only the minimum runtime services with their license headers and tests. Do not mark the runtime milestone complete until a real `.cs3` package can be installed, loaded, queried, unloaded, and its resolved stream played by Nuvio.
+
+
+## Build-tool compatibility check
+
+The pinned CloudStream revision and current Nuvio branch are not version-aligned:
+
+| Component | Nuvio branch | CloudStream revision |
+|---|---:|---:|
+| Gradle wrapper | 9.8.2 | 9.4.1 |
+| Android Gradle Plugin | 9.4.0 | 9.1.1 |
+| Kotlin | 2.4.10 | 2.4.0 |
+| Media3 | 1.8.0 | 1.9.3 |
+| compileSdk | 37 | 37 |
+
+These differences are a concrete blocker to importing CloudStream's complete `:app` module directly. Do not replace Nuvio's toolchain with CloudStream's versions just to make a wholesale import work. The preferred next step is to extract a minimal Android runtime module against Nuvio's toolchain, then adapt CloudStream loader/provider code behind that module. Each upstream dependency brought into the extracted runtime must be checked for binary/API compatibility and licence obligations.
+
+The inspected upstream revision is recorded for reproducibility, but it is not yet declared compatible with Nuvio and has not been imported or built here.
