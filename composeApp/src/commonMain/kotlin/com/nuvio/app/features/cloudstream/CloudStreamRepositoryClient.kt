@@ -1,8 +1,8 @@
 package com.nuvio.app.features.cloudstream
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CancellationException
 import com.nuvio.app.features.addons.httpGetText
 
 /**
@@ -90,7 +90,9 @@ object CloudStreamRepositoryClient {
                     plugins = entries,
                 ),
             )
-        } catch (error: Throwable) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             CloudStreamRepositoryResult.Failure(
                 error.message?.takeIf { it.isNotBlank() }
                     ?: "Unable to load CloudStream repository.",
