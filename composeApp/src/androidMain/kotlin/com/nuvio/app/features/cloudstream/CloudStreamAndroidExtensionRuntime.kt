@@ -1,0 +1,173 @@
+package com.nuvio.app.features.cloudstream
+
+import android.content.Context
+import dalvik.system.DexClassLoader
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipFile
+
+/**
+ * Android-side .cs3 installer and class loader.
+ *
+ * CloudStream's BasePlugin API must be present in the host class path. This
+ * runtime deliberately checks that contract before invoking untrusted plugin
+ * code, and never attempts to bypass Android's class-loader isolation.
+ */
+object CloudStreamAndroidExtensionRuntime {
+    private const val BASE_PLUGIN_CLASS = "com.lagradost.cloudstream3.plugins.BasePlugin"
+    private const val MANIFEST_ENTRY = "manifest.json"
+    private const val MAX_MANIFEST_BYTES = 256 * 1024
+
+    private val loaded = ConcurrentHashMap<String, LoadedCloudStreamExtension>()
+
+    data class InstalledExtension(
+        val internalName: String,
+        val pluginClassName: String,
+        val version: Int,
+        val file: File,
+    )
+
+    data class LoadedCloudStreamExtension(
+        val installed: InstalledExtension,
+        val classLoader: DexClassLoader,
+        val pluginInstance: Any,
+    )
+
+    sealed interface Result {
+        data class Success(val extension: LoadedCloudStreamExtension) : Result
+        data class Failure(val message: String, val cause: Throwable? = null) : Result
+    }
+
+    /** Persist a verified extension atomically before it can be loaded. */
+    fun install(context: Context, extension: VerifiedCloudStreamExtension): Result {
+        val inspected = inspectArchive(extension.bytes) ?: return Result.Failure(
+            "The .cs3 archive does not contain a valid CloudStream manifest.",
+        )
+        val root = File(context.filesDir, "cloudstream/extensions").apply { mkdirs() }
+        val safeName = inspected.internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        if (safeName.isBlank()) return Result.Failure("Extension internalName is invalid.")
+        val destination = File(root, "$safeName.cs3")
+        val temporary = File(root, "$safeName.cs3.tmp")
+        return try {
+            temporary.writeBytes(extension.bytes)
+            if (!temporary.renameTo(destination)) {
+                temporary.copyTo(destination, overwrite = true)
+                temporary.delete()
+            }
+            Result.Success(
+                LoadedCloudStreamExtension(
+                    installed = inspected.copy(file = destination),
+                    classLoader = DexClassLoader(
+                        destination.absolutePath,
+                        File(context.codeCacheDir, "cloudstream/$safeName").apply { mkdirs() }.absolutePath,
+                        null,
+                        context.classLoader,
+                    ),
+                    pluginInstance = Any(),
+                ),
+            )
+        } catch (error: Exception) {
+            temporary.delete()
+            Result.Failure("Unable to save CloudStream extension: ${error.message}", error)
+        }
+    }
+
+    /** Load pluginClassName from the installed .cs3 and invoke BasePlugin.load(). */
+    fun load(context: Context, internalName: String): Result {
+        val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val file = File(File(context.filesDir, "cloudstream/extensions"), "$safeName.cs3")
+        if (!file.isFile) return Result.Failure("Extension is not installed.")
+        val metadata = inspectArchive(file) ?: return Result.Failure("Extension manifest is invalid.")
+        return try {
+            val basePlugin = runCatching { context.classLoader.loadClass(BASE_PLUGIN_CLASS) }.getOrElse {
+                return Result.Failure(
+                    "CloudStream BasePlugin API is not packaged in this Nuvio build; the .cs3 loader cannot execute providers yet.",
+                    it,
+                )
+            }
+            val loader = DexClassLoader(
+                file.absolutePath,
+                File(context.codeCacheDir, "cloudstream/$safeName").apply { mkdirs() }.absolutePath,
+                null,
+                context.classLoader,
+            )
+            val pluginClass = loader.loadClass(metadata.pluginClassName)
+            if (!basePlugin.isAssignableFrom(pluginClass)) {
+                return Result.Failure("Plugin class does not extend CloudStream BasePlugin.")
+            }
+            val instance = pluginClass.getDeclaredConstructor().newInstance()
+            pluginClass.methods.firstOrNull { it.name == "setFilename" && it.parameterTypes.size == 1 }
+                ?.invoke(instance, file.absolutePath)
+            pluginClass.getMethod("load").invoke(instance)
+            val loadedExtension = LoadedCloudStreamExtension(metadata, loader, instance)
+            loaded[metadata.internalName] = loadedExtension
+            Result.Success(loadedExtension)
+        } catch (error: Throwable) {
+            Result.Failure("CloudStream plugin load failed: ${error.cause?.message ?: error.message}", error)
+        }
+    }
+
+    fun installed(context: Context): List<InstalledExtension> =
+        File(context.filesDir, "cloudstream/extensions").listFiles { f -> f.isFile && f.extension == "cs3" }
+            .orEmpty()
+            .mapNotNull(::inspectArchive)
+            .sortedBy { it.internalName.lowercase() }
+
+    fun unload(internalName: String): Result {
+        val extension = loaded.remove(internalName) ?: return Result.Success(
+            LoadedCloudStreamExtension(
+                InstalledExtension(internalName, "", 0, File("")),
+                ClassLoader.getSystemClassLoader() as? DexClassLoader
+                    ?: return Result.Failure("Extension was not loaded."),
+                Any(),
+            ),
+        )
+        return try {
+            extension.pluginInstance.javaClass.methods
+                .firstOrNull { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }
+                ?.invoke(extension.pluginInstance)
+            Result.Success(extension)
+        } catch (error: Throwable) {
+            Result.Failure("CloudStream plugin unload failed: ${error.cause?.message ?: error.message}", error)
+        }
+    }
+
+    fun remove(context: Context, internalName: String): Boolean {
+        unload(internalName)
+        val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(File(context.filesDir, "cloudstream/extensions"), "$safeName.cs3").let {
+            !it.exists() || it.delete()
+        }
+    }
+
+    private fun inspectArchive(bytes: ByteArray): InstalledExtension? {
+        val temp = File.createTempFile("nuvio-cs3-", ".zip")
+        return try {
+            temp.writeBytes(bytes)
+            inspectArchive(temp)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun inspectArchive(file: File): InstalledExtension? = runCatching {
+        ZipFile(file).use { zip ->
+            val entry = zip.getEntry(MANIFEST_ENTRY) ?: return null
+            require(entry.size in 1..MAX_MANIFEST_BYTES.toLong()) { "Manifest too large" }
+            val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+            require(text.toByteArray().size <= MAX_MANIFEST_BYTES) { "Manifest too large" }
+            val json = JSONObject(text)
+            val internalName = json.optString("name").takeIf(String::isNotBlank)
+                ?: return null
+            val pluginClass = json.optString("pluginClassName").takeIf(String::isNotBlank)
+                ?: return null
+            InstalledExtension(
+                internalName = internalName,
+                pluginClassName = pluginClass,
+                version = json.optInt("version", 0),
+                file = file,
+            )
+        }
+    }.getOrNull()
+}
