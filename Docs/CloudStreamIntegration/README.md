@@ -94,3 +94,8 @@ The loader now:
 - Removes provider/extractor registry entries even if an extension's `beforeUnload()` hook throws.
 
 **Important unresolved host blocker:** the pinned dependency currently added to Nuvio is CloudStream's `:library`, while `Plugin` and `PluginManager` live in CloudStream's Android `:app` module. Therefore the runtime entry-point class is not yet guaranteed to be packaged. The loader will report a clear failure if it is absent; this change does not pretend that a working Android host runtime has been completed. The next engineering task is to extract a minimal, licence-compliant Android plugin host from the pinned CloudStream revision, including required app services, without importing CloudStream's entire app/toolchain.
+## Minimal Android Plugin API host shim
+
+Nuvio now includes a small Android-only compatibility shim at `composeApp/src/androidMain/kotlin/com/lagradost/cloudstream3/plugins/Plugin.kt`. It supplies the upstream Android `Plugin` entry point (`load(Context)`) and its `resources` / `openSettings` properties on top of the pinned library's `BasePlugin`. This allows extensions that use the standard provider registration APIs to resolve the Android plugin superclass without linking CloudStream's full application module.
+
+This is intentionally a **limited host API**, not a claim of full CloudStream app compatibility. App-only extension features such as `registerVideoClickAction`, CloudStream UI/settings integration, and app-global services are not yet supplied. The loader also now attaches extension resources when `requiresResources` is set and cleans up the optional app click-action registry reflectively if that registry exists in the host.
