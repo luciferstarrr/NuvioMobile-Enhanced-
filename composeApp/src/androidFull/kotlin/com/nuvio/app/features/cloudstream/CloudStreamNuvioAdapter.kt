@@ -25,6 +25,7 @@ object CloudStreamNuvioAdapter {
                     url = subtitle.url,
                     language = subtitle.lang,
                     name = subtitle.lang,
+                    headers = subtitle.headers,
                 )
             }
         }
