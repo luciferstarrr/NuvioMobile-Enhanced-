@@ -79,7 +79,7 @@ object CloudStreamProviderBridge {
         for (api in providers) {
             try {
                 val providerResults = withTimeout(timeoutFor(api, api.searchTimeoutMs)) {
-                    api.search(query, 1).orEmpty()
+                    api.search(query).orEmpty()
                 }
                 providerResults.forEach { result ->
                     results += SearchHit(
