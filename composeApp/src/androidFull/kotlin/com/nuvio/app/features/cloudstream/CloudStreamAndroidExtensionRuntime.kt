@@ -60,7 +60,14 @@ object CloudStreamAndroidExtensionRuntime {
                 temporary.copyTo(destination, overwrite = true)
                 temporary.delete()
             }
-            Result.Success(inspected.copy(file = destination))
+            val metadataFile = File(root, "$safeName.json")
+            val metadataTemp = File(root, "$safeName.json.tmp")
+            metadataTemp.writeText(JSONObject().put("internalName", extension.plugin.internalName).toString())
+            if (!metadataTemp.renameTo(metadataFile)) {
+                metadataTemp.copyTo(metadataFile, overwrite = true)
+                metadataTemp.delete()
+            }
+            Result.Success(inspected.copy(internalName = extension.plugin.internalName, file = destination))
         } catch (error: Exception) {
             temporary.delete()
             Result.Failure("Unable to save CloudStream extension: ${error.message}", error)
@@ -73,8 +80,10 @@ object CloudStreamAndroidExtensionRuntime {
         val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val file = File(File(context.filesDir, "cloudstream/extensions"), "$safeName.cs3")
         if (!file.isFile) return Result.Failure("Extension is not installed.")
-        val metadata = inspectArchive(file) ?: return Result.Failure("Extension manifest is invalid.")
-        if (loaded.containsKey(metadata.internalName)) {
+        val metadata = inspectArchive(file)?.copy(
+            internalName = readInstalledInternalName(file) ?: safeName,
+        ) ?: return Result.Failure("Extension manifest is invalid.")
+        if (loaded.containsKey(safeName)) {
             return Result.Success(metadata, loaded = true)
         }
         return try {
@@ -109,7 +118,7 @@ object CloudStreamAndroidExtensionRuntime {
             // BasePlugin no-argument load() directly silently skips those extensions.
             pluginClass.getMethod("load", Context::class.java).invoke(instance, context)
             val loadedExtension = LoadedCloudStreamExtension(metadata, loader, instance)
-            loaded[metadata.internalName] = loadedExtension
+            loaded[safeName] = loadedExtension
             Result.Success(metadata, loaded = true)
         } catch (error: Throwable) {
             Result.Failure("CloudStream plugin load failed: ${error.cause?.message ?: error.message}", error)
@@ -119,7 +128,11 @@ object CloudStreamAndroidExtensionRuntime {
     fun installed(context: Context): List<InstalledExtension> =
         File(context.filesDir, "cloudstream/extensions").listFiles { f -> f.isFile && f.extension == "cs3" }
             .orEmpty()
-            .mapNotNull(::inspectArchive)
+            .mapNotNull { file ->
+                inspectArchive(file)?.copy(
+                    internalName = readInstalledInternalName(file) ?: file.nameWithoutExtension,
+                )
+            }
             .sortedBy { it.internalName.lowercase() }
 
     @Synchronized
@@ -178,11 +191,16 @@ object CloudStreamAndroidExtensionRuntime {
     fun remove(context: Context, internalName: String): Boolean {
         unload(internalName)
         val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return File(File(context.filesDir, "cloudstream/extensions"), "$safeName.cs3").let {
-            !it.exists() || it.delete()
-        }
+        val root = File(context.filesDir, "cloudstream/extensions")
+        val extensionDeleted = File(root, "$safeName.cs3").let { !it.exists() || it.delete() }
+        val metadataDeleted = File(root, "$safeName.json").let { !it.exists() || it.delete() }
+        return extensionDeleted && metadataDeleted
     }
 
+    private fun readInstalledInternalName(file: File): String? = runCatching {
+        val metadata = File(file.parentFile, "${file.nameWithoutExtension}.json")
+        JSONObject(metadata.readText()).optString("internalName").takeIf(String::isNotBlank)
+    }.getOrNull()
     private fun inspectArchive(bytes: ByteArray): InstalledExtension? {
         val temp = File.createTempFile("nuvio-cs3-", ".zip")
         return try {
