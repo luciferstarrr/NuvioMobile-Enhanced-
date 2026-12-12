@@ -65,11 +65,15 @@ object CloudStreamAndroidExtensionRuntime {
     }
 
     /** Load pluginClassName from the installed .cs3 and invoke BasePlugin.load(). */
+    @Synchronized
     fun load(context: Context, internalName: String): Result {
         val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val file = File(File(context.filesDir, "cloudstream/extensions"), "$safeName.cs3")
         if (!file.isFile) return Result.Failure("Extension is not installed.")
         val metadata = inspectArchive(file) ?: return Result.Failure("Extension manifest is invalid.")
+        if (loaded.containsKey(metadata.internalName)) {
+            return Result.Success(metadata, loaded = true)
+        }
         return try {
             val pluginBase = runCatching { context.classLoader.loadClass("com.lagradost.cloudstream3.plugins.Plugin") }.getOrElse {
                 return Result.Failure(
@@ -107,6 +111,7 @@ object CloudStreamAndroidExtensionRuntime {
             .mapNotNull(::inspectArchive)
             .sortedBy { it.internalName.lowercase() }
 
+    @Synchronized
     fun unload(internalName: String): Result {
         val extension = loaded.remove(internalName)
             ?: return Result.Failure("Extension was not loaded.")
@@ -136,6 +141,7 @@ object CloudStreamAndroidExtensionRuntime {
         }
     }
 
+    @Synchronized
     fun remove(context: Context, internalName: String): Boolean {
         unload(internalName)
         val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
