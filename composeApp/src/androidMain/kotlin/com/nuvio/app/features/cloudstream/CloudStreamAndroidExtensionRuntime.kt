@@ -1,6 +1,9 @@
 package com.nuvio.app.features.cloudstream
 
 import android.content.Context
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.APIHolder.removePluginMapping
+import com.lagradost.cloudstream3.utils.extractorApis
 import dalvik.system.DexClassLoader
 import org.json.JSONObject
 import java.io.File
@@ -109,6 +112,10 @@ object CloudStreamAndroidExtensionRuntime {
             extension.pluginInstance.javaClass.methods
                 .firstOrNull { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }
                 ?.invoke(extension.pluginInstance)
+            val pluginPath = extension.installed.file.absolutePath
+            APIHolder.apis.filter { it.sourcePlugin == pluginPath }.forEach(::removePluginMapping)
+            APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
+            extractorApis.removeAll { it.sourcePlugin == pluginPath }
             Result.Success(extension.installed, loaded = false)
         } catch (error: Throwable) {
             Result.Failure("CloudStream plugin unload failed: ${error.cause?.message ?: error.message}", error)
