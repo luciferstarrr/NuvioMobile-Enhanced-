@@ -81,3 +81,16 @@ The pinned CloudStream revision and current Nuvio branch are not version-aligned
 These differences are a concrete blocker to importing CloudStream's complete `:app` module directly. Do not replace Nuvio's toolchain with CloudStream's versions just to make a wholesale import work. The preferred next step is to extract a minimal Android runtime module against Nuvio's toolchain, then adapt CloudStream loader/provider code behind that module. Each upstream dependency brought into the extracted runtime must be checked for binary/API compatibility and licence obligations.
 
 The inspected upstream revision is recorded for reproducibility, but it is not yet declared compatible with Nuvio and has not been imported or built here.
+
+## Android extension entry-point correction
+
+Further source inspection confirmed that Android `.cs3` packages declare a class extending `com.lagradost.cloudstream3.plugins.Plugin`, not merely the shared `BasePlugin`. The Android class overrides `load(Context)` and delegates to the shared no-argument `load()` only when appropriate. Calling `BasePlugin.load()` directly skips the Android extension initialization hook.
+
+The loader now:
+- Resolves the Android `Plugin` entry-point class by name at runtime (rather than adding a compile-time import from CloudStream's app module).
+- Requires the extension class to extend that Android entry point.
+- Invokes `load(Context)` with Nuvio's application context.
+- Serializes load/unload lifecycle operations and avoids loading an already-loaded extension twice.
+- Removes provider/extractor registry entries even if an extension's `beforeUnload()` hook throws.
+
+**Important unresolved host blocker:** the pinned dependency currently added to Nuvio is CloudStream's `:library`, while `Plugin` and `PluginManager` live in CloudStream's Android `:app` module. Therefore the runtime entry-point class is not yet guaranteed to be packaged. The loader will report a clear failure if it is absent; this change does not pretend that a working Android host runtime has been completed. The next engineering task is to extract a minimal, licence-compliant Android plugin host from the pinned CloudStream revision, including required app services, without importing CloudStream's entire app/toolchain.
