@@ -35,7 +35,7 @@ object CloudStreamAndroidExtensionRuntime {
     )
 
     sealed interface Result {
-        data class Success(val extension: LoadedCloudStreamExtension) : Result
+        data class Success(val installed: InstalledExtension, val loaded: Boolean = false) : Result
         data class Failure(val message: String, val cause: Throwable? = null) : Result
     }
 
@@ -55,18 +55,7 @@ object CloudStreamAndroidExtensionRuntime {
                 temporary.copyTo(destination, overwrite = true)
                 temporary.delete()
             }
-            Result.Success(
-                LoadedCloudStreamExtension(
-                    installed = inspected.copy(file = destination),
-                    classLoader = DexClassLoader(
-                        destination.absolutePath,
-                        File(context.codeCacheDir, "cloudstream/$safeName").apply { mkdirs() }.absolutePath,
-                        null,
-                        context.classLoader,
-                    ),
-                    pluginInstance = Any(),
-                ),
-            )
+            Result.Success(inspected.copy(file = destination))
         } catch (error: Exception) {
             temporary.delete()
             Result.Failure("Unable to save CloudStream extension: ${error.message}", error)
@@ -102,7 +91,7 @@ object CloudStreamAndroidExtensionRuntime {
             pluginClass.getMethod("load").invoke(instance)
             val loadedExtension = LoadedCloudStreamExtension(metadata, loader, instance)
             loaded[metadata.internalName] = loadedExtension
-            Result.Success(loadedExtension)
+            Result.Success(metadata, loaded = true)
         } catch (error: Throwable) {
             Result.Failure("CloudStream plugin load failed: ${error.cause?.message ?: error.message}", error)
         }
@@ -115,19 +104,13 @@ object CloudStreamAndroidExtensionRuntime {
             .sortedBy { it.internalName.lowercase() }
 
     fun unload(internalName: String): Result {
-        val extension = loaded.remove(internalName) ?: return Result.Success(
-            LoadedCloudStreamExtension(
-                InstalledExtension(internalName, "", 0, File("")),
-                ClassLoader.getSystemClassLoader() as? DexClassLoader
-                    ?: return Result.Failure("Extension was not loaded."),
-                Any(),
-            ),
-        )
+        val extension = loaded.remove(internalName)
+            ?: return Result.Failure("Extension was not loaded.")
         return try {
             extension.pluginInstance.javaClass.methods
                 .firstOrNull { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }
                 ?.invoke(extension.pluginInstance)
-            Result.Success(extension)
+            Result.Success(extension.installed, loaded = false)
         } catch (error: Throwable) {
             Result.Failure("CloudStream plugin unload failed: ${error.cause?.message ?: error.message}", error)
         }
