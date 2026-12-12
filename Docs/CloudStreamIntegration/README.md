@@ -101,3 +101,13 @@ Nuvio now includes a small Android-only compatibility shim at `composeApp/src/an
 This is intentionally a **limited host API**, not a claim of full CloudStream app compatibility. App-only extension features such as `registerVideoClickAction`, CloudStream UI/settings integration, and app-global services are not yet supplied. The loader also now attaches extension resources when `requiresResources` is set and cleans up the optional app click-action registry reflectively if that registry exists in the host.
 
 The Android runtime and its shim are scoped to `androidFull` rather than shared `androidMain`, because the CloudStream library dependency is intentionally added only to the Full distribution. This prevents the regular Play Store distribution from acquiring CloudStream compile-time dependencies.
+
+
+### Additional host hardening (latest)
+
+- The loader validates the Android `Plugin.load(Context)` and `BasePlugin` provider registration/lifecycle surface before executing extension code.
+- A failed extension load now unregisters any providers/extractors partially registered before the exception.
+- Installed `.cs3` code is marked read-only before it is passed to `DexClassLoader`, following Android 14+ dynamic-code-loading requirements.
+- A minimal `VideoClickAction` / `VideoClickActionHolder` ABI is supplied so extensions can register actions and the runtime can remove them on unload. Nuvio currently records these actions only; execution in the Nuvio player remains out of scope until the action UI/player bridge is implemented.
+
+These measures improve the host API for standard provider extensions, but they do not establish compatibility with every CloudStream extension. A real Gradle build and real `.cs3` smoke test are still required.
