@@ -25,6 +25,8 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
+        // CloudStream's official extension API is published from its library module.
+        maven("https://jitpack.io")
     }
 }
 
