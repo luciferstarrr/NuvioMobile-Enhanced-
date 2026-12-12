@@ -54,7 +54,7 @@ object CloudStreamProviderBridge {
             MAX_PROVIDER_TIMEOUT_MS,
         )
 
-    private suspend fun providerSnapshot(): List<MainAPI> = APIHolder.allProviders.withLock { it.toList() }
+    private suspend fun providerSnapshot(): List<MainAPI> = APIHolder.allProviders.withLock { APIHolder.allProviders.toList() }
 
     /** Snapshot of providers registered by successfully loaded .cs3 plugins. */
     suspend fun providers(): List<Provider> = providerSnapshot()
