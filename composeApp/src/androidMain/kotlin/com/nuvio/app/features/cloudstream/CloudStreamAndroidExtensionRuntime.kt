@@ -124,7 +124,8 @@ object CloudStreamAndroidExtensionRuntime {
 
     @Synchronized
     fun unload(internalName: String): Result {
-        val extension = loaded.remove(internalName)
+        val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val extension = loaded.remove(safeName)
             ?: return Result.Failure("Extension was not loaded.")
         val pluginPath = extension.installed.file.absolutePath
         val unloadError = runCatching {
@@ -172,6 +173,7 @@ object CloudStreamAndroidExtensionRuntime {
             }
         }
     }
+
     @Synchronized
     fun remove(context: Context, internalName: String): Boolean {
         unload(internalName)
