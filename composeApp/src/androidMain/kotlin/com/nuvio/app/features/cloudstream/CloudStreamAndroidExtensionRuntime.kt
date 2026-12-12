@@ -1,6 +1,7 @@
 package com.nuvio.app.features.cloudstream
 
 import android.content.Context
+import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.APIHolder.removePluginMapping
 import com.lagradost.cloudstream3.utils.extractorApis
@@ -19,7 +20,6 @@ import kotlinx.coroutines.sync.withLock
  * code, and never attempts to bypass Android's class-loader isolation.
  */
 object CloudStreamAndroidExtensionRuntime {
-    private const val BASE_PLUGIN_CLASS = "com.lagradost.cloudstream3.plugins.BasePlugin"
     private const val MANIFEST_ENTRY = "manifest.json"
     private const val MAX_MANIFEST_BYTES = 256 * 1024
 
@@ -72,9 +72,9 @@ object CloudStreamAndroidExtensionRuntime {
         if (!file.isFile) return Result.Failure("Extension is not installed.")
         val metadata = inspectArchive(file) ?: return Result.Failure("Extension manifest is invalid.")
         return try {
-            val basePlugin = runCatching { context.classLoader.loadClass(BASE_PLUGIN_CLASS) }.getOrElse {
+            val pluginBase = runCatching { context.classLoader.loadClass(Plugin::class.java.name) }.getOrElse {
                 return Result.Failure(
-                    "CloudStream BasePlugin API is not packaged in this Nuvio build; the .cs3 loader cannot execute providers yet.",
+                    "CloudStream Android Plugin API is not packaged in this Nuvio build; the .cs3 loader cannot execute Android providers yet.",
                     it,
                 )
             }
@@ -85,13 +85,15 @@ object CloudStreamAndroidExtensionRuntime {
                 context.classLoader,
             )
             val pluginClass = loader.loadClass(metadata.pluginClassName)
-            if (!basePlugin.isAssignableFrom(pluginClass)) {
-                return Result.Failure("Plugin class does not extend CloudStream BasePlugin.")
+            if (!pluginBase.isAssignableFrom(pluginClass)) {
+                return Result.Failure("Plugin class does not extend CloudStream Android Plugin.")
             }
             val instance = pluginClass.getDeclaredConstructor().newInstance()
             pluginClass.methods.firstOrNull { it.name == "setFilename" && it.parameterTypes.size == 1 }
                 ?.invoke(instance, file.absolutePath)
-            pluginClass.getMethod("load").invoke(instance)
+            // Android .cs3 extensions override Plugin.load(Context). Calling the
+            // BasePlugin no-argument load() directly silently skips those extensions.
+            pluginClass.getMethod("load", Context::class.java).invoke(instance, context)
             val loadedExtension = LoadedCloudStreamExtension(metadata, loader, instance)
             loaded[metadata.internalName] = loadedExtension
             Result.Success(metadata, loaded = true)
