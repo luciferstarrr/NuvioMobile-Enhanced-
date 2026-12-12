@@ -1,8 +1,11 @@
 package com.nuvio.app.features.cloudstream
 
 import android.content.Context
+import android.content.res.AssetManager
+import android.content.res.Resources
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.APIHolder.removePluginMapping
+import com.lagradost.cloudstream3.actions.VideoClickActionHolder
 import com.lagradost.cloudstream3.utils.extractorApis
 import dalvik.system.DexClassLoader
 import org.json.JSONObject
@@ -29,6 +32,7 @@ object CloudStreamAndroidExtensionRuntime {
         val pluginClassName: String,
         val version: Int,
         val file: File,
+        val requiresResources: Boolean = false,
     )
 
     data class LoadedCloudStreamExtension(
@@ -94,6 +98,14 @@ object CloudStreamAndroidExtensionRuntime {
             val instance = pluginClass.getDeclaredConstructor().newInstance()
             pluginClass.methods.firstOrNull { it.name == "setFilename" && it.parameterTypes.size == 1 }
                 ?.invoke(instance, file.absolutePath)
+            if (metadata.requiresResources) {
+                val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
+                AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+                    .invoke(assets, file.absolutePath)
+                val resources = Resources(assets, context.resources.displayMetrics, context.resources.configuration)
+                pluginClass.methods.firstOrNull { it.name == "setResources" && it.parameterTypes.size == 1 }
+                    ?.invoke(instance, resources)
+            }
             // Android .cs3 extensions override Plugin.load(Context). Calling the
             // BasePlugin no-argument load() directly silently skips those extensions.
             pluginClass.getMethod("load", Context::class.java).invoke(instance, context)
@@ -130,6 +142,9 @@ object CloudStreamAndroidExtensionRuntime {
             }
             extractorApis.withLock {
                 extractorApis.removeAll { it.sourcePlugin == pluginPath }
+            }
+            VideoClickActionHolder.allVideoClickActions.withLock {
+                VideoClickActionHolder.allVideoClickActions.removeAll { it.sourcePlugin == pluginPath }
             }
         }.exceptionOrNull()
 
@@ -178,6 +193,7 @@ object CloudStreamAndroidExtensionRuntime {
                 pluginClassName = pluginClass,
                 version = json.optInt("version", 0),
                 file = file,
+                requiresResources = json.optBoolean("requiresResources", false),
             )
         }
     }.getOrNull()
