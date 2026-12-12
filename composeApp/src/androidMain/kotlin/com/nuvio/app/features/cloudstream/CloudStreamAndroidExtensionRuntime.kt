@@ -41,11 +41,10 @@ object CloudStreamAndroidExtensionRuntime {
 
     /** Persist a verified extension atomically before it can be loaded. */
     fun install(context: Context, extension: VerifiedCloudStreamExtension): Result {
-        val inspected = inspectArchive(extension.bytes) ?: return Result.Failure(
-            "The .cs3 archive does not contain a valid CloudStream manifest.",
-        )
+        val inspected = inspectArchive(extension.bytes)?.copy(internalName = extension.plugin.internalName)
+            ?: return Result.Failure("The .cs3 archive does not contain a valid CloudStream manifest.")
         val root = File(context.filesDir, "cloudstream/extensions").apply { mkdirs() }
-        val safeName = inspected.internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val safeName = extension.plugin.internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         if (safeName.isBlank()) return Result.Failure("Extension internalName is invalid.")
         val destination = File(root, "$safeName.cs3")
         val temporary = File(root, "$safeName.cs3.tmp")
@@ -141,12 +140,14 @@ object CloudStreamAndroidExtensionRuntime {
             val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
             require(text.toByteArray().size <= MAX_MANIFEST_BYTES) { "Manifest too large" }
             val json = JSONObject(text)
-            val internalName = json.optString("name").takeIf(String::isNotBlank)
+            val displayName = json.optString("name").takeIf(String::isNotBlank)
                 ?: return null
             val pluginClass = json.optString("pluginClassName").takeIf(String::isNotBlank)
                 ?: return null
             InstalledExtension(
-                internalName = internalName,
+                // CloudStream manifest.name is a display name, not the repository internalName.
+                // The installed filename is keyed by the repository internalName.
+                internalName = file.nameWithoutExtension,
                 pluginClassName = pluginClass,
                 version = json.optInt("version", 0),
                 file = file,
