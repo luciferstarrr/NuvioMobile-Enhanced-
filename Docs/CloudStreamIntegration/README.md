@@ -41,3 +41,26 @@ Nuvio Enhanced+ keeps the existing Nuvio branding, launcher artwork, catalogues,
 - [ ] Produce and test an installable APK.
 
 This document is a technical spike, not a claim that CloudStream providers are already working in Nuvio Enhanced+.
+
+
+## Source-level API audit (2026-12-13)
+
+CloudStream source was inspected at upstream `recloudstream/cloudstream` master revision:
+
+- Revision inspected: `4e4ab0848b455853c198e533392cbc7e491de469`.
+- Android extension entry point: `com.lagradost.cloudstream3.plugins.Plugin`, which extends `BasePlugin` and receives Android `Context` in `load(context)`.
+- Shared plugin registration API: `BasePlugin.registerMainAPI(MainAPI)` and `BasePlugin.registerExtractorAPI(ExtractorApi)`. These register into global CloudStream registries (`APIHolder.allProviders`, plugin mappings, and extractor registry).
+- Android loader: `PluginManager` uses `dalvik.system.PathClassLoader`, reads `manifest.json` from the package, instantiates the declared plugin class, and maintains CloudStream-owned plugin/class-loader state.
+- The primary low-level `loadPlugin(context, file, data)` function is `internal`, not a clean public library API. The higher-level manager also relies on CloudStream app globals, preferences, repository data types, activity/UI helpers, and lifecycle callbacks.
+
+### Consequence for Nuvio
+
+A thin dependency on CloudStream's `:library` module is insufficient: provider registration and extension loading live in CloudStream's Android app layer. A safe integration therefore needs a deliberately extracted/forked Android runtime module (or a controlled source inclusion that keeps the loader and its required app services together). Simply copying `PluginManager.kt` into Nuvio would be incomplete and unsafe because its dependencies and global registries must be migrated as a coherent unit.
+
+### Nuvio playback mapping already available
+
+Nuvio's `StreamItem` already supports direct media URLs, source labels, addon identity, subtitles (including request headers), and proxy/request headers through `StreamBehaviorHints`. This is a suitable target for a CloudStream provider adapter once the provider API returns a resolved stream. Keep the conversion at the Android boundary and pass the resulting `StreamItem` through the existing Nuvio stream/player pipeline; do not introduce a second player.
+
+### Next implementation gate
+
+Before adding runtime source files, compare the pinned CloudStream revision's Gradle plugin/Kotlin/AGP versions and required Android app dependencies against Nuvio's version catalog. Then extract only the minimum runtime services with their license headers and tests. Do not mark the runtime milestone complete until a real `.cs3` package can be installed, loaded, queried, unloaded, and its resolved stream played by Nuvio.
