@@ -46,6 +46,9 @@ object CloudStreamExtensionDownloader {
             }
             val bytes = response.bodyBytes
             if (bytes.isEmpty()) return CloudStreamDownloadResult.Failure("Downloaded extension is empty.")
+            if (!bytes.isCloudStreamArchive()) {
+                return CloudStreamDownloadResult.Failure("Downloaded file is not a valid ZIP-based .cs3 archive.")
+            }
             if (bytes.size >= CLOUDSTREAM_MAX_EXTENSION_BYTES) {
                 return CloudStreamDownloadResult.Failure("Extension reached the 64 MiB safety limit.")
             }
@@ -71,3 +74,12 @@ object CloudStreamExtensionDownloader {
 }
 
 internal expect fun cloudStreamSha256(bytes: ByteArray): String
+
+
+/** CloudStream .cs3 packages are ZIP/JAR archives. */
+internal fun ByteArray.isCloudStreamArchive(): Boolean =
+    size >= 4 &&
+        this[0] == 0x50.toByte() &&
+        this[1] == 0x4b.toByte() &&
+        this[2] == 0x03.toByte() &&
+        this[3] == 0x04.toByte()
