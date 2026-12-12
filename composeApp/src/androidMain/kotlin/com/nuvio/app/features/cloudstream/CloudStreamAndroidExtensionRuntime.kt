@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Android-side .cs3 installer and class loader.
@@ -114,8 +115,12 @@ object CloudStreamAndroidExtensionRuntime {
                 ?.invoke(extension.pluginInstance)
             val pluginPath = extension.installed.file.absolutePath
             APIHolder.apis.filter { it.sourcePlugin == pluginPath }.forEach(::removePluginMapping)
-            APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
-            extractorApis.removeAll { it.sourcePlugin == pluginPath }
+            APIHolder.allProviders.withLock {
+                APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
+            }
+            extractorApis.withLock {
+                extractorApis.removeAll { it.sourcePlugin == pluginPath }
+            }
             Result.Success(extension.installed, loaded = false)
         } catch (error: Throwable) {
             Result.Failure("CloudStream plugin unload failed: ${error.cause?.message ?: error.message}", error)
