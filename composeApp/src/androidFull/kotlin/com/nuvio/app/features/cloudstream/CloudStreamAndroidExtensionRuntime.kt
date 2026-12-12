@@ -46,12 +46,14 @@ object CloudStreamAndroidExtensionRuntime {
     }
 
     /** Persist a verified extension atomically before it can be loaded. */
+    @Synchronized
     fun install(context: Context, extension: VerifiedCloudStreamExtension): Result {
         val inspected = inspectArchive(extension.bytes)?.copy(internalName = extension.plugin.internalName)
             ?: return Result.Failure("The .cs3 archive does not contain a valid CloudStream manifest.")
         val root = File(context.filesDir, "cloudstream/extensions").apply { mkdirs() }
         val safeName = extension.plugin.internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         if (safeName.isBlank()) return Result.Failure("Extension internalName is invalid.")
+        if (loaded.containsKey(safeName)) unload(extension.plugin.internalName)
         val destination = File(root, "$safeName.cs3")
         val temporary = File(root, "$safeName.cs3.tmp")
         return try {
