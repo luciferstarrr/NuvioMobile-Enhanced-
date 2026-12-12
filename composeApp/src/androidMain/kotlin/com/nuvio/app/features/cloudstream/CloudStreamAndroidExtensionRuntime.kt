@@ -110,11 +110,15 @@ object CloudStreamAndroidExtensionRuntime {
     fun unload(internalName: String): Result {
         val extension = loaded.remove(internalName)
             ?: return Result.Failure("Extension was not loaded.")
-        return try {
+        val pluginPath = extension.installed.file.absolutePath
+        val unloadError = runCatching {
             extension.pluginInstance.javaClass.methods
                 .firstOrNull { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }
                 ?.invoke(extension.pluginInstance)
-            val pluginPath = extension.installed.file.absolutePath
+        }.exceptionOrNull()
+
+        // Always remove registry entries, even when an extension's cleanup hook throws.
+        val registryError = runCatching {
             APIHolder.apis.filter { it.sourcePlugin == pluginPath }.forEach(::removePluginMapping)
             APIHolder.allProviders.withLock {
                 APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
@@ -122,8 +126,12 @@ object CloudStreamAndroidExtensionRuntime {
             extractorApis.withLock {
                 extractorApis.removeAll { it.sourcePlugin == pluginPath }
             }
+        }.exceptionOrNull()
+
+        val error = unloadError ?: registryError
+        return if (error == null) {
             Result.Success(extension.installed, loaded = false)
-        } catch (error: Throwable) {
+        } else {
             Result.Failure("CloudStream plugin unload failed: ${error.cause?.message ?: error.message}", error)
         }
     }
