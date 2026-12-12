@@ -1,7 +1,6 @@
 package com.nuvio.app.features.cloudstream
 
 import android.content.Context
-import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.APIHolder.removePluginMapping
 import com.lagradost.cloudstream3.utils.extractorApis
@@ -72,7 +71,7 @@ object CloudStreamAndroidExtensionRuntime {
         if (!file.isFile) return Result.Failure("Extension is not installed.")
         val metadata = inspectArchive(file) ?: return Result.Failure("Extension manifest is invalid.")
         return try {
-            val pluginBase = runCatching { context.classLoader.loadClass(Plugin::class.java.name) }.getOrElse {
+            val pluginBase = runCatching { context.classLoader.loadClass("com.lagradost.cloudstream3.plugins.Plugin") }.getOrElse {
                 return Result.Failure(
                     "CloudStream Android Plugin API is not packaged in this Nuvio build; the .cs3 loader cannot execute Android providers yet.",
                     it,
