@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Narrow host bridge for CloudStream providers.
@@ -53,8 +54,10 @@ object CloudStreamProviderBridge {
             MAX_PROVIDER_TIMEOUT_MS,
         )
 
+    private suspend fun providerSnapshot(): List<MainAPI> = APIHolder.allProviders.withLock { it.toList() }
+
     /** Snapshot of providers registered by successfully loaded .cs3 plugins. */
-    fun providers(): List<Provider> = APIHolder.allProviders
+    suspend fun providers(): List<Provider> = providerSnapshot()
         .filter { !it.sourcePlugin.isNullOrBlank() }
         .map { api ->
             Provider(
@@ -71,7 +74,7 @@ object CloudStreamProviderBridge {
     /** Runs CloudStream's native provider search for each registered provider. */
     suspend fun search(query: String, providerIds: Set<String>? = null): List<SearchHit> {
         require(query.isNotBlank()) { "Search query must not be blank." }
-        val providers = APIHolder.allProviders.filter { api ->
+        val providers = providerSnapshot().filter { api ->
             !api.sourcePlugin.isNullOrBlank() &&
                 (providerIds == null || (api.sourcePlugin.orEmpty() + ":" + api.name) in providerIds)
         }
@@ -104,7 +107,7 @@ object CloudStreamProviderBridge {
         isCasting: Boolean = false,
     ): Pair<List<ResolvedLink>, List<ResolvedSubtitle>> {
         require(url.isNotBlank()) { "Result URL must not be blank." }
-        val api = APIHolder.allProviders.firstOrNull {
+        val api = providerSnapshot().firstOrNull {
             !it.sourcePlugin.isNullOrBlank() &&
                 (it.sourcePlugin.orEmpty() + ":" + it.name) == providerId
         } ?: throw IllegalArgumentException("CloudStream provider is not loaded.")
