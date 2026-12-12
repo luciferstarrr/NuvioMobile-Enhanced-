@@ -4,8 +4,10 @@ import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
 
 /**
  * Narrow host bridge for CloudStream providers.
@@ -15,6 +17,10 @@ import kotlinx.coroutines.CancellationException
  * links to Nuvio's StreamItem without depending on CloudStream's application UI.
  */
 object CloudStreamProviderBridge {
+    private const val DEFAULT_PROVIDER_TIMEOUT_MS = 120_000L
+    private const val MIN_PROVIDER_TIMEOUT_MS = 5_000L
+    private const val MAX_PROVIDER_TIMEOUT_MS = 480_000L
+
     data class Provider(
         val id: String,
         val name: String,
@@ -41,6 +47,12 @@ object CloudStreamProviderBridge {
         val subtitle: SubtitleFile,
     )
 
+    private fun timeoutFor(api: MainAPI, requested: Long?): Long =
+        (requested ?: DEFAULT_PROVIDER_TIMEOUT_MS).coerceIn(
+            MIN_PROVIDER_TIMEOUT_MS,
+            MAX_PROVIDER_TIMEOUT_MS,
+        )
+
     /** Snapshot of providers registered by successfully loaded .cs3 plugins. */
     fun providers(): List<Provider> = APIHolder.allProviders
         .filter { !it.sourcePlugin.isNullOrBlank() }
@@ -66,7 +78,10 @@ object CloudStreamProviderBridge {
         val results = mutableListOf<SearchHit>()
         for (api in providers) {
             try {
-                api.search(query).orEmpty().forEach { result ->
+                val providerResults = withTimeout(timeoutFor(api, api.searchTimeoutMs)) {
+                    api.search(query, 1).orEmpty()
+                }
+                providerResults.forEach { result ->
                     results += SearchHit(
                         providerId = api.sourcePlugin.orEmpty() + ":" + api.name,
                         providerName = api.name,
@@ -96,20 +111,25 @@ object CloudStreamProviderBridge {
 
         val links = mutableListOf<ResolvedLink>()
         val subtitles = mutableListOf<ResolvedSubtitle>()
-        api.loadLinks(
-            data = url,
-            isCasting = isCasting,
-            subtitleCallback = { subtitle ->
-                if (subtitle.url.isNotBlank()) {
-                    subtitles += ResolvedSubtitle(providerId, api.name, subtitle)
-                }
-            },
-            callback = { link ->
-                if (link.url.isNotBlank()) {
-                    links += ResolvedLink(providerId, api.name, link)
-                }
-            },
-        )
+        val succeeded = withTimeout(timeoutFor(api, api.loadLinksTimeoutMs)) {
+            api.loadLinks(
+                data = url,
+                isCasting = isCasting,
+                subtitleCallback = { subtitle ->
+                    if (subtitle.url.isNotBlank()) {
+                        subtitles += ResolvedSubtitle(providerId, api.name, subtitle)
+                    }
+                },
+                callback = { link ->
+                    // CloudStream DRM links require a license/key path that Nuvio's
+                    // direct-stream model does not implement. Never pass them through.
+                    if (link !is DrmExtractorLink && link.url.isNotBlank()) {
+                        links += ResolvedLink(providerId, api.name, link)
+                    }
+                },
+            )
+        }
+        if (!succeeded) return emptyList<ResolvedLink>() to emptyList()
         return links to subtitles
     }
 }
