@@ -5,7 +5,6 @@ import android.content.res.AssetManager
 import android.content.res.Resources
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.APIHolder.removePluginMapping
-import com.lagradost.cloudstream3.actions.VideoClickActionHolder
 import com.lagradost.cloudstream3.utils.extractorApis
 import dalvik.system.DexClassLoader
 import org.json.JSONObject
@@ -143,9 +142,7 @@ object CloudStreamAndroidExtensionRuntime {
             extractorApis.withLock {
                 extractorApis.removeAll { it.sourcePlugin == pluginPath }
             }
-            VideoClickActionHolder.allVideoClickActions.withLock {
-                VideoClickActionHolder.allVideoClickActions.removeAll { it.sourcePlugin == pluginPath }
-            }
+            unregisterVideoClickActions(pluginPath)
         }.exceptionOrNull()
 
         val error = unloadError ?: registryError
@@ -156,6 +153,25 @@ object CloudStreamAndroidExtensionRuntime {
         }
     }
 
+    /** CloudStream stores click actions in its Android app module, so resolve this registry optionally. */
+    private fun unregisterVideoClickActions(pluginPath: String) {
+        val holder = runCatching {
+            Class.forName("com.lagradost.cloudstream3.actions.VideoClickActionHolder")
+        }.getOrNull() ?: return
+        val instance = holder.getField("INSTANCE").get(null)
+        val actions = holder.getMethod("getAllVideoClickActions").invoke(instance) as? MutableCollection<*>
+            ?: return
+        @Suppress("UNCHECKED_CAST")
+        val mutableActions = actions as MutableCollection<Any>
+        synchronized(mutableActions) {
+            mutableActions.removeAll { action ->
+                runCatching {
+                    action.javaClass.methods.firstOrNull { it.name == "getSourcePlugin" }
+                        ?.invoke(action) == pluginPath
+                }.getOrDefault(false)
+            }
+        }
+    }
     @Synchronized
     fun remove(context: Context, internalName: String): Boolean {
         unload(internalName)
