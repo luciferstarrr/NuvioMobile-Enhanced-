@@ -62,6 +62,8 @@ object CloudStreamAndroidExtensionRuntime {
                 temporary.copyTo(destination, overwrite = true)
                 temporary.delete()
             }
+            // Android 14+ requires dynamically loaded code to be immutable before DexClassLoader opens it.
+            check(destination.setReadOnly()) { "Unable to mark the installed extension read-only." }
             val metadataFile = File(root, "$safeName.json")
             val metadataTemp = File(root, "$safeName.json.tmp")
             metadataTemp.writeText(JSONObject().put("internalName", extension.plugin.internalName).toString())
@@ -88,6 +90,7 @@ object CloudStreamAndroidExtensionRuntime {
         if (loaded.containsKey(safeName)) {
             return Result.Success(metadata, loaded = true)
         }
+        var pluginPath: String? = null
         return try {
             val pluginBase = runCatching { context.classLoader.loadClass("com.lagradost.cloudstream3.plugins.Plugin") }.getOrElse {
                 return Result.Failure(
@@ -95,6 +98,8 @@ object CloudStreamAndroidExtensionRuntime {
                     it,
                 )
             }
+            pluginPath = file.absolutePath
+            validateHostApi(pluginBase)
             val loader = DexClassLoader(
                 file.absolutePath,
                 File(context.codeCacheDir, "cloudstream/$safeName").apply { mkdirs() }.absolutePath,
@@ -123,7 +128,24 @@ object CloudStreamAndroidExtensionRuntime {
             loaded[safeName] = loadedExtension
             Result.Success(metadata, loaded = true)
         } catch (error: Throwable) {
+            pluginPath?.let { path -> runCatching { unregisterPluginRegistrations(path) } }
             Result.Failure("CloudStream plugin load failed: ${error.cause?.message ?: error.message}", error)
+        }
+    }
+
+    private fun validateHostApi(pluginBase: Class<*>) {
+        val requiredMethods = listOf(
+            "load" to arrayOf(Context::class.java),
+            "registerMainAPI" to arrayOf(com.lagradost.cloudstream3.MainAPI::class.java),
+        )
+        requiredMethods.forEach { (name, parameters) ->
+            require(pluginBase.methods.any { it.name == name && it.parameterTypes.contentEquals(parameters) }) {
+                "CloudStream host API is incomplete: missing $name(${parameters.joinToString { it.simpleName }})."
+            }
+        }
+        val basePlugin = pluginBase.superclass
+        require(basePlugin != null && basePlugin.methods.any { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }) {
+            "CloudStream BasePlugin lifecycle API is unavailable."
         }
     }
 
@@ -150,16 +172,7 @@ object CloudStreamAndroidExtensionRuntime {
         }.exceptionOrNull()
 
         // Always remove registry entries, even when an extension's cleanup hook throws.
-        val registryError = runCatching {
-            APIHolder.apis.filter { it.sourcePlugin == pluginPath }.forEach(::removePluginMapping)
-            APIHolder.allProviders.withLock {
-                APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
-            }
-            extractorApis.withLock {
-                extractorApis.removeAll { it.sourcePlugin == pluginPath }
-            }
-            unregisterVideoClickActions(pluginPath)
-        }.exceptionOrNull()
+        val registryError = runCatching { unregisterPluginRegistrations(pluginPath) }.exceptionOrNull()
 
         val error = unloadError ?: registryError
         return if (error == null) {
@@ -169,6 +182,16 @@ object CloudStreamAndroidExtensionRuntime {
         }
     }
 
+    private fun unregisterPluginRegistrations(pluginPath: String) {
+        APIHolder.apis.filter { it.sourcePlugin == pluginPath }.forEach(::removePluginMapping)
+        APIHolder.allProviders.withLock {
+            APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
+        }
+        extractorApis.withLock {
+            extractorApis.removeAll { it.sourcePlugin == pluginPath }
+        }
+        unregisterVideoClickActions(pluginPath)
+    }
     /** CloudStream stores click actions in its Android app module, so resolve this registry optionally. */
     private fun unregisterVideoClickActions(pluginPath: String) {
         val holder = runCatching {
