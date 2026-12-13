@@ -111,3 +111,12 @@ The Android runtime and its shim are scoped to `androidFull` rather than shared 
 - A minimal `VideoClickAction` / `VideoClickActionHolder` ABI is supplied so extensions can register actions and the runtime can remove them on unload. Nuvio currently records these actions only; execution in the Nuvio player remains out of scope until the action UI/player bridge is implemented.
 
 These measures improve the host API for standard provider extensions, but they do not establish compatibility with every CloudStream extension. A real Gradle build and real `.cs3` smoke test are still required.
+
+
+### Extension replacement safety correction
+
+The Android installer now handles filesystems where `renameTo()` cannot replace an existing read-only `.cs3` package: it explicitly restores owner write permission on the prior package before the fallback copy, verifies temporary-file cleanup, and marks the replacement read-only again before it can be loaded. This is an installer hardening change only; it does not change the compatibility or verification status above.
+
+### Custom video action compatibility boundary
+
+The `VideoClickAction` shim is intentionally only a registration/ownership placeholder. It is not the upstream abstract action hierarchy: Nuvio does not yet provide CloudStream's app-only `ResultEpisode`, `LinkLoadingResult`, activity helpers, or action dispatcher. Extensions whose initialization depends on those app-only action APIs are not considered supported, even if they can register a placeholder action. Nuvio must not present those actions as executable until the complete compatible action contract and player/UI dispatch path are implemented.
