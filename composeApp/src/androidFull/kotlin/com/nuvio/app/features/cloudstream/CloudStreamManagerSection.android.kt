@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,16 +26,21 @@ import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.NuvioSectionLabel
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import kotlinx.coroutines.launch
+import com.nuvio.app.features.streams.StreamItem
 
 @Composable
 internal actual fun CloudStreamManagerSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
     var repositoryUrl by remember { mutableStateOf("") }
     var listing by remember { mutableStateOf<CloudStreamPluginListing?>(null) }
     var installed by remember { mutableStateOf(CloudStreamManager.installed(context)) }
     var providers by remember { mutableStateOf<List<CloudStreamProviderBridge.Provider>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
+    var searchHits by remember { mutableStateOf<List<CloudStreamProviderBridge.SearchHit>>(emptyList()) }
+    var extractedStreams by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+    var extractingHitId by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -178,12 +183,61 @@ internal actual fun CloudStreamManagerSection() {
             onClick = {
                 busy = true
                 scope.launch {
-                    val hits = CloudStreamManager.search(searchQuery.trim())
-                    status = "${hits.size} results returned across loaded CloudStream providers."
-                    busy = false
+                    try {
+                        searchHits = CloudStreamManager.search(searchQuery.trim())
+                        extractedStreams = emptyList()
+                        status = "${searchHits.size} results returned across loaded CloudStream providers."
+                    } catch (error: Exception) {
+                        status = error.message ?: "CloudStream search failed."
+                    } finally {
+                        busy = false
+                    }
                 }
             },
         )
+        searchHits.forEach { hit ->
+            Spacer(Modifier.height(12.dp))
+            NuvioSurfaceCard {
+                Text(hit.result.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(hit.providerName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(hit.result.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                NuvioPrimaryButton(
+                    text = if (extractingHitId == hit.providerId + hit.result.url) "Extracting…" else "Extract playable links",
+                    enabled = !busy && extractingHitId == null,
+                    onClick = {
+                        extractingHitId = hit.providerId + hit.result.url
+                        status = null
+                        scope.launch {
+                            try {
+                                extractedStreams = CloudStreamManager.extractStreams(hit)
+                                status = "${extractedStreams.size} playable links extracted from ${hit.result.name}."
+                            } catch (error: Exception) {
+                                status = error.message ?: "CloudStream link extraction failed."
+                                extractedStreams = emptyList()
+                            } finally {
+                                extractingHitId = null
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        if (extractedStreams.isNotEmpty()) {
+            NuvioSectionLabel("Extracted playable links · ${extractedStreams.size}")
+            extractedStreams.forEach { stream ->
+                NuvioSurfaceCard {
+                    Text(stream.title.orEmpty(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stream.description.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stream.url.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NuvioPrimaryButton(
+                        text = "Copy stream URL",
+                        onClick = { stream.url?.let { clipboard.setText(AnnotatedString(it)) } },
+                    )
+                }
+            }
+        }
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         providers.forEach { provider ->
             Spacer(Modifier.height(8.dp))
             Text(provider.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
