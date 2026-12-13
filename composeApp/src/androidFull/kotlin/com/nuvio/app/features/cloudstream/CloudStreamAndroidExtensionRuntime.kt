@@ -250,14 +250,41 @@ object CloudStreamAndroidExtensionRuntime {
     }
 
     private fun unregisterPluginRegistrations(pluginPath: String) {
-        APIHolder.apis.filter { it.sourcePlugin == pluginPath }.forEach(::removePluginMapping)
-        APIHolder.allProviders.withLock {
-            APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
+        // A failure in one registry must not prevent cleanup of the others. Keep
+        // attempting every independent registry so a retry only has to finish the
+        // part that actually failed.
+        val cleanupErrors = mutableListOf<Throwable>()
+
+        APIHolder.apis
+            .filter { it.sourcePlugin == pluginPath }
+            .forEach { api ->
+                runCatching { removePluginMapping(api) }
+                    .exceptionOrNull()
+                    ?.let(cleanupErrors::add)
+            }
+
+        runCatching {
+            APIHolder.allProviders.withLock {
+                APIHolder.allProviders.removeAll { it.sourcePlugin == pluginPath }
+            }
+        }.exceptionOrNull()?.let(cleanupErrors::add)
+
+        runCatching {
+            extractorApis.withLock {
+                extractorApis.removeAll { it.sourcePlugin == pluginPath }
+            }
+        }.exceptionOrNull()?.let(cleanupErrors::add)
+
+        runCatching { unregisterVideoClickActions(pluginPath) }
+            .exceptionOrNull()
+            ?.let(cleanupErrors::add)
+
+        if (cleanupErrors.isNotEmpty()) {
+            throw IllegalStateException(
+                "CloudStream registration cleanup failed in ${cleanupErrors.size} registry operation(s).",
+                cleanupErrors.first(),
+            )
         }
-        extractorApis.withLock {
-            extractorApis.removeAll { it.sourcePlugin == pluginPath }
-        }
-        unregisterVideoClickActions(pluginPath)
     }
     /** CloudStream stores click actions in its Android app module, so resolve this registry optionally. */
     private fun unregisterVideoClickActions(pluginPath: String) {
