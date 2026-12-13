@@ -148,3 +148,8 @@ Extracted CloudStream `StreamItem` entries now expose a **Play in Nuvio** action
 
 
 The player callback is now wired end-to-end: the Android Full CloudStream section emits the selected `StreamItem`; the Full settings platform implementation passes it through `PluginsSettingsScreen`; and `MainAppContent` builds a `PlayerLaunch` and navigates to `PlayerRoute`. Store/App Store platform implementations keep the callback contract but do not expose CloudStream execution. This source wiring is committed, but compilation and device playback remain unverified.
+
+
+### Coroutine safety follow-up
+
+The Android Full settings UI now performs provider-registry refreshes after unload/remove actions inside the existing Compose coroutine scope. This avoids invoking the suspend provider snapshot API from synchronous click callbacks. The code is committed, but a successful Gradle compile is still required to validate the integration as a whole.
