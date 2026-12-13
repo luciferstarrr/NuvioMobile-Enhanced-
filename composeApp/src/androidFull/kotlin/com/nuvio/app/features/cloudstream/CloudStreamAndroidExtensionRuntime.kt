@@ -110,6 +110,7 @@ object CloudStreamAndroidExtensionRuntime {
             return Result.Success(metadata, loaded = true)
         }
         var pluginPath: String? = null
+        var pluginLoader: DexClassLoader? = null
         var pluginInstance: com.lagradost.cloudstream3.plugins.Plugin? = null
         return try {
             val pluginBase = runCatching { context.classLoader.loadClass("com.lagradost.cloudstream3.plugins.Plugin") }.getOrElse {
@@ -126,6 +127,7 @@ object CloudStreamAndroidExtensionRuntime {
                 null,
                 context.classLoader,
             )
+            pluginLoader = loader
             val pluginClass = loader.loadClass(metadata.pluginClassName)
             if (!pluginBase.isAssignableFrom(pluginClass)) {
                 return Result.Failure("Plugin class does not extend CloudStream Android Plugin.")
@@ -154,9 +156,32 @@ object CloudStreamAndroidExtensionRuntime {
         } catch (error: Throwable) {
             // A provider may have registered successfully before a later load() step
             // throws. Run the extension cleanup hook, then always clear host registries.
-            pluginInstance?.let { instance -> runCatching { instance.beforeUnload() } }
-            pluginPath?.let { path -> runCatching { unregisterPluginRegistrations(path) } }
-            Result.Failure("CloudStream plugin load failed: ${error.cause?.message ?: error.message}", error)
+            val hookError = pluginInstance?.let { instance ->
+                runCatching { instance.beforeUnload() }.exceptionOrNull()
+            }
+            val registryError = pluginPath?.let { path ->
+                runCatching { unregisterPluginRegistrations(path) }.exceptionOrNull()
+            }
+
+            // Never lose the only reference to a class loader if cleanup itself fails.
+            // Keeping it tracked blocks replacement/removal until cleanup can be retried.
+            if (pluginInstance != null && pluginLoader != null && (hookError != null || registryError != null)) {
+                loaded[safeName] = LoadedCloudStreamExtension(
+                    installed = metadata,
+                    classLoader = pluginLoader,
+                    pluginInstance = pluginInstance,
+                    beforeUnloadCompleted = hookError == null,
+                )
+            }
+
+            val cleanupError = hookError ?: registryError
+            val cleanupMessage = cleanupError?.let {
+                " Cleanup is still pending; unload the extension before replacing or removing it."
+            }.orEmpty()
+            Result.Failure(
+                "CloudStream plugin load failed: ${error.cause?.message ?: error.message}.$cleanupMessage",
+                error,
+            )
         }
     }
 
