@@ -3,6 +3,7 @@ package com.nuvio.app.features.plugins
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.nuvio.app.core.ui.Chip
+import com.nuvio.app.features.cloudstream.CloudStreamManagerSection
 import nuvio.composeapp.generated.resources.plugins_scraper_concurrency_desc
 import nuvio.composeapp.generated.resources.plugins_scraper_concurrency_title
 import nuvio.composeapp.generated.resources.plugins_scraper_concurrency_unlimited
