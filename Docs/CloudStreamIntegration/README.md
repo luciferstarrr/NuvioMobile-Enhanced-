@@ -120,3 +120,8 @@ The Android installer now handles filesystems where `renameTo()` cannot replace 
 ### Custom video action compatibility boundary
 
 The `VideoClickAction` shim is intentionally only a registration/ownership placeholder. It is not the upstream abstract action hierarchy: Nuvio does not yet provide CloudStream's app-only `ResultEpisode`, `LinkLoadingResult`, activity helpers, or action dispatcher. Extensions whose initialization depends on those app-only action APIs are not considered supported, even if they can register a placeholder action. Nuvio must not present those actions as executable until the complete compatible action contract and player/UI dispatch path are implemented.
+
+
+### Corrected app-only action shim decision
+
+A source-level ABI review found that CloudStream's upstream `VideoClickAction` is an abstract app-layer API with abstract `name`, `shouldShow`, and suspend `runAction` members, plus player/UI types that are not part of Nuvio's current host surface. The earlier placeholder class did not implement that contract and could falsely imply extension compatibility. It has therefore been removed, along with `Plugin.registerVideoClickAction` from the shim. The supported target for this milestone is now explicitly **provider-only extensions** using `registerMainAPI` / `registerExtractorAPI`; extensions requiring CloudStream app-only custom actions or settings UI are unsupported until those real host services are ported. Host API tests now assert this boundary rather than testing a fake action registry.
