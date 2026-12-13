@@ -1,22 +1,25 @@
 package com.nuvio.app.features.cloudstream
 
 import android.content.Context
+import com.lagradost.cloudstream3.CloudStreamApp
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.plugins.PluginManager
+import com.lagradost.cloudstream3.utils.ExtractorApi
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudStreamAndroidHostApiTest {
     @Test
-    fun androidPluginEntryPointAndProviderApiArePresent() {
+    fun upstreamAndroidPluginAndProviderRuntimeArePresent() {
+        assertTrue(BasePlugin::class.java.isAssignableFrom(Plugin::class.java))
         assertNotNull(Plugin::class.java.getMethod("load", Context::class.java))
-        assertNotNull(Plugin::class.java.getMethod("registerMainAPI", com.lagradost.cloudstream3.MainAPI::class.java))
-        assertNotNull(Plugin::class.java.getMethod("registerExtractorAPI", com.lagradost.cloudstream3.utils.ExtractorApi::class.java))
-        assertNotNull(Plugin::class.java.getMethod("beforeUnload"))
-    }
-
-    @Test
-    fun appOnlyVideoActionApiIsNotAdvertisedAsCompatible() {
-        assertFalse(Plugin::class.java.methods.any { it.name == "registerVideoClickAction" })
+        assertNotNull(BasePlugin::class.java.getMethod("registerMainAPI", MainAPI::class.java))
+        assertNotNull(BasePlugin::class.java.getMethod("registerExtractorAPI", ExtractorApi::class.java))
+        assertNotNull(BasePlugin::class.java.getMethod("beforeUnload"))
+        assertNotNull(PluginManager::class.java)
+        assertNotNull(CloudStreamApp::class.java)
     }
 }
