@@ -125,3 +125,8 @@ The `VideoClickAction` shim is intentionally only a registration/ownership place
 ### Corrected app-only action shim decision
 
 A source-level ABI review found that CloudStream's upstream `VideoClickAction` is an abstract app-layer API with abstract `name`, `shouldShow`, and suspend `runAction` members, plus player/UI types that are not part of Nuvio's current host surface. The earlier placeholder class did not implement that contract and could falsely imply extension compatibility. It has therefore been removed, along with `Plugin.registerVideoClickAction` from the shim. The supported target for this milestone is now explicitly **provider-only extensions** using `registerMainAPI` / `registerExtractorAPI`; extensions requiring CloudStream app-only custom actions or settings UI are unsupported until those real host services are ported. Host API tests now assert this boundary rather than testing a fake action registry.
+
+
+### Full Android provider manager facade
+
+`CloudStreamManager` now provides a single Full-Android orchestration API for repository loading, verified `.cs3` download, install-and-load, installed-package listing, explicit load/unload/remove, provider discovery, provider search, and extraction into Nuvio `StreamItem` objects. The facade delegates to the existing bounded HTTPS downloader, archive installer, lifecycle-aware runtime, provider bridge, and stream adapter; it does not bypass those checks. A package that installs successfully but fails to load remains installed and returns an explicit partial-success error so the user can retry or remove it. This is a callable integration layer, not yet a finished settings screen or proof of successful playback. Build and real extension smoke tests remain required.
