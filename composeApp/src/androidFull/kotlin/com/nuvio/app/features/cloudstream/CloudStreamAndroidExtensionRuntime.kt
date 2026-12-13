@@ -1,8 +1,15 @@
 package com.nuvio.app.features.cloudstream
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Resources
+import com.lagradost.api.setContext
+import com.lagradost.cloudstream3.CloudStreamApp
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.plugins.PluginData
+import com.lagradost.cloudstream3.plugins.PluginManager
+import java.lang.ref.WeakReference
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.APIHolder.removePluginMapping
 import com.lagradost.cloudstream3.utils.extractorApis
@@ -147,9 +154,35 @@ object CloudStreamAndroidExtensionRuntime {
                     context.resources.configuration,
                 )
             }
-            // Android .cs3 extensions override Plugin.load(Context). Calling the
-            // BasePlugin no-argument load() directly silently skips those extensions.
-            instance.load(context)
+            // Match the upstream CloudStream host lifecycle: establish its application
+            // context and loading identity before a provider registers itself.
+            val identityContext = CloudStreamIdentityContext(context.applicationContext)
+            CloudStreamApp.context = identityContext
+            setContext(WeakReference(identityContext))
+            PluginManager.currentlyLoading = metadata.internalName
+            // Android .cs3 extensions override Plugin.load(Context).
+            instance.load(identityContext)
+
+            // CloudStream's app runtime initializes provider URL state and tracks plugin
+            // ownership through PluginManager; loading only BasePlugin registrations is
+            // insufficient for many real-world .cs3 packages.
+            val registeredProviders = APIHolder.allProviders
+                .filter { it.sourcePlugin == file.absolutePath }
+                .distinct()
+            require(registeredProviders.isNotEmpty()) {
+                "Plugin loaded but registered no CloudStream providers."
+            }
+            registeredProviders.forEach(MainAPI::init)
+            PluginManager.register(
+                PluginData(
+                    internalName = metadata.internalName,
+                    url = "",
+                    isOnline = true,
+                    filePath = file.absolutePath,
+                    version = metadata.version,
+                ),
+                instance,
+            )
             val loadedExtension = LoadedCloudStreamExtension(metadata, loader, instance)
             loaded[safeName] = loadedExtension
             Result.Success(metadata, loaded = true)
@@ -186,6 +219,8 @@ object CloudStreamAndroidExtensionRuntime {
                 "CloudStream plugin load failed: ${error.cause?.message ?: error.message}.$cleanupMessage",
                 error,
             )
+        } finally {
+            PluginManager.currentlyLoading = null
         }
     }
 
@@ -279,6 +314,10 @@ object CloudStreamAndroidExtensionRuntime {
             .exceptionOrNull()
             ?.let(cleanupErrors::add)
 
+        runCatching { PluginManager.unregister(pluginPath) }
+            .exceptionOrNull()
+            ?.let(cleanupErrors::add)
+
         if (cleanupErrors.isNotEmpty()) {
             throw IllegalStateException(
                 "CloudStream registration cleanup failed in ${cleanupErrors.size} registry operation(s).",
@@ -359,4 +398,15 @@ object CloudStreamAndroidExtensionRuntime {
             )
         }
     }.getOrNull()
+}
+
+
+/** CloudStream plugins expect the host package identity used by their upstream app runtime. */
+private class CloudStreamIdentityContext(base: Context) : ContextWrapper(base) {
+    override fun getPackageName(): String = CLOUDSTREAM_PACKAGE_NAME
+    override fun getApplicationContext(): Context = this
+
+    private companion object {
+        const val CLOUDSTREAM_PACKAGE_NAME = "com.lagradost.cloudstream3"
+    }
 }
