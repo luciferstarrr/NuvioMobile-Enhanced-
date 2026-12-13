@@ -120,20 +120,23 @@ object CloudStreamAndroidExtensionRuntime {
             if (!pluginBase.isAssignableFrom(pluginClass)) {
                 return Result.Failure("Plugin class does not extend CloudStream Android Plugin.")
             }
-            val instance = pluginClass.getDeclaredConstructor().newInstance()
-            pluginClass.methods.firstOrNull { it.name == "setFilename" && it.parameterTypes.size == 1 }
-                ?.invoke(instance, file.absolutePath)
+            val instance = pluginClass.getDeclaredConstructor().newInstance() as com.lagradost.cloudstream3.plugins.Plugin
+            // Match CloudStream's PluginManager contract: assign the full package path
+            // before load(), because BasePlugin registration tags providers with filename.
+            instance.filename = file.absolutePath
             if (metadata.requiresResources) {
                 val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
                 AssetManager::class.java.getMethod("addAssetPath", String::class.java)
                     .invoke(assets, file.absolutePath)
-                val resources = Resources(assets, context.resources.displayMetrics, context.resources.configuration)
-                pluginClass.methods.firstOrNull { it.name == "setResources" && it.parameterTypes.size == 1 }
-                    ?.invoke(instance, resources)
+                instance.resources = Resources(
+                    assets,
+                    context.resources.displayMetrics,
+                    context.resources.configuration,
+                )
             }
             // Android .cs3 extensions override Plugin.load(Context). Calling the
             // BasePlugin no-argument load() directly silently skips those extensions.
-            pluginClass.getMethod("load", Context::class.java).invoke(instance, context)
+            instance.load(context)
             val loadedExtension = LoadedCloudStreamExtension(metadata, loader, instance)
             loaded[safeName] = loadedExtension
             Result.Success(metadata, loaded = true)
