@@ -140,3 +140,8 @@ The Full distribution's existing Plugins settings page now includes a CloudStrea
 ### Search and extraction UI update
 
 The Android Full management section now renders native CloudStream search hits (provider, result title and result URL). A selected hit can be passed to the existing provider bridge `loadLinks` path; extracted links are adapted to Nuvio `StreamItem` values and displayed with quality/language/subtitle metadata and a copy-URL action. Provider snapshots refresh when the section opens. This completes visible search-result selection and extraction inspection, but the settings section does not yet navigate to `PlayerRoute`; direct Nuvio player launch remains a separate integration task. No APK build or playback test has been verified.
+
+
+### Nuvio player handoff update
+
+Extracted CloudStream `StreamItem` entries now expose a **Play in Nuvio** action. The callback is propagated from the Android Full settings surface through the existing Plugins settings page to `MainAppContent`, which creates a standard `PlayerLaunch` carrying the direct URL, request headers, external subtitles, stream type, provider identity, and stream model, then navigates to the existing `PlayerRoute`. This reuses Nuvio's player rather than adding a second playback engine. The current handoff is direct-stream only; DRM-bearing CloudStream links remain filtered, and no successful runtime playback/build has yet been verified.
