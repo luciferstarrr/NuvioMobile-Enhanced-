@@ -240,8 +240,15 @@ object CloudStreamAndroidExtensionRuntime {
 
     @Synchronized
     fun remove(context: Context, internalName: String): Boolean {
-        unload(internalName)
         val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        // Never delete the package while its class loader may still be active.
+        // If cleanup reports a failure, keep the installed file available for retry.
+        if (loaded.containsKey(safeName)) {
+            when (unload(internalName)) {
+                is Result.Success -> Unit
+                is Result.Failure -> return false
+            }
+        }
         val root = File(context.filesDir, "cloudstream/extensions")
         val extensionDeleted = File(root, "$safeName.cs3").let { !it.exists() || it.delete() }
         val metadataDeleted = File(root, "$safeName.json").let { !it.exists() || it.delete() }
