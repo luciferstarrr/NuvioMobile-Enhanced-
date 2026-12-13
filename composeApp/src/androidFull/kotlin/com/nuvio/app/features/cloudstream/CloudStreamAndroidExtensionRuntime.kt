@@ -59,8 +59,18 @@ object CloudStreamAndroidExtensionRuntime {
         return try {
             temporary.writeBytes(extension.bytes)
             if (!temporary.renameTo(destination)) {
+                // A previous install is deliberately read-only. Make the fallback
+                // replacement writable before copying on filesystems where rename
+                // cannot replace an existing destination.
+                if (destination.exists()) {
+                    check(destination.setWritable(true, true)) {
+                        "Unable to replace the previous read-only extension."
+                    }
+                }
                 temporary.copyTo(destination, overwrite = true)
-                temporary.delete()
+                check(temporary.delete() || !temporary.exists()) {
+                    "Unable to remove the temporary extension package."
+                }
             }
             // Android 14+ requires dynamically loaded code to be immutable before DexClassLoader opens it.
             check(destination.setReadOnly()) { "Unable to mark the installed extension read-only." }
