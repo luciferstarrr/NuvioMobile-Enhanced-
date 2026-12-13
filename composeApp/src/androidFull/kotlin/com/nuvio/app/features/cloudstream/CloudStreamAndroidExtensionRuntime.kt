@@ -165,11 +165,15 @@ object CloudStreamAndroidExtensionRuntime {
 
             // Never lose the only reference to a class loader if cleanup itself fails.
             // Keeping it tracked blocks replacement/removal until cleanup can be retried.
-            if (pluginInstance != null && pluginLoader != null && (hookError != null || registryError != null)) {
+            val retainedInstance = pluginInstance
+            val retainedLoader = pluginLoader
+            if (retainedInstance != null && retainedLoader != null &&
+                (hookError != null || registryError != null)
+            ) {
                 loaded[safeName] = LoadedCloudStreamExtension(
                     installed = metadata,
-                    classLoader = pluginLoader,
-                    pluginInstance = pluginInstance,
+                    classLoader = retainedLoader,
+                    pluginInstance = retainedInstance,
                     beforeUnloadCompleted = hookError == null,
                 )
             }
