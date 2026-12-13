@@ -38,6 +38,7 @@ object CloudStreamAndroidExtensionRuntime {
         val installed: InstalledExtension,
         val classLoader: DexClassLoader,
         val pluginInstance: Any,
+        var beforeUnloadCompleted: Boolean = false,
     )
 
     sealed interface Result {
@@ -191,13 +192,21 @@ object CloudStreamAndroidExtensionRuntime {
         val extension = loaded[safeName]
             ?: return Result.Failure("Extension was not loaded.")
         val pluginPath = extension.installed.file.absolutePath
-        val unloadError = runCatching {
-            extension.pluginInstance.javaClass.methods
-                .firstOrNull { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }
-                ?.invoke(extension.pluginInstance)
-        }.exceptionOrNull()
+        val unloadError = if (extension.beforeUnloadCompleted) {
+            null
+        } else {
+            runCatching {
+                extension.pluginInstance.javaClass.methods
+                    .firstOrNull { it.name == "beforeUnload" && it.parameterTypes.isEmpty() }
+                    ?.invoke(extension.pluginInstance)
+            }.exceptionOrNull().also { error ->
+                if (error == null) extension.beforeUnloadCompleted = true
+            }
+        }
 
         // Always remove registry entries, even when an extension's cleanup hook throws.
+        // If registry cleanup fails after beforeUnload() succeeds, remember that fact so
+        // a retry does not invoke a potentially non-idempotent extension hook twice.
         val registryError = runCatching { unregisterPluginRegistrations(pluginPath) }.exceptionOrNull()
 
         val error = unloadError ?: registryError
