@@ -53,7 +53,15 @@ object CloudStreamAndroidExtensionRuntime {
         val root = File(context.filesDir, "cloudstream/extensions").apply { mkdirs() }
         val safeName = extension.plugin.internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         if (safeName.isBlank()) return Result.Failure("Extension internalName is invalid.")
-        if (loaded.containsKey(safeName)) unload(extension.plugin.internalName)
+        if (loaded.containsKey(safeName)) {
+            when (val unloadResult = unload(extension.plugin.internalName)) {
+                is Result.Success -> Unit
+                is Result.Failure -> return Result.Failure(
+                    "Cannot replace ${extension.plugin.internalName} while its current version is still active: ${unloadResult.message}",
+                    unloadResult.cause,
+                )
+            }
+        }
         val destination = File(root, "$safeName.cs3")
         val temporary = File(root, "$safeName.cs3.tmp")
         return try {
