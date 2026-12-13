@@ -7,10 +7,11 @@ import androidx.compose.ui.Modifier
 import com.nuvio.app.features.plugins.PluginProviderTestPage
 import com.nuvio.app.features.plugins.PluginsSettingsPageContent
 
-internal actual fun LazyListScope.pluginsSettingsContent() {
+internal actual fun LazyListScope.pluginsSettingsContent(onPlayCloudStream: (com.nuvio.app.features.streams.StreamItem) -> Unit) {
     item {
         PluginsSettingsPageContent(
             modifier = Modifier.fillMaxWidth(),
+            onPlayCloudStream = onPlayCloudStream,
         )
     }
 }

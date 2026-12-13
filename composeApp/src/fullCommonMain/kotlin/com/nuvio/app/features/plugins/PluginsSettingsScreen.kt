@@ -3,6 +3,7 @@ package com.nuvio.app.features.plugins
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.nuvio.app.core.ui.Chip
+import com.nuvio.app.features.cloudstream.CloudStreamManagerSection
 import nuvio.composeapp.generated.resources.plugins_scraper_concurrency_desc
 import nuvio.composeapp.generated.resources.plugins_scraper_concurrency_title
 import nuvio.composeapp.generated.resources.plugins_scraper_concurrency_unlimited
@@ -83,6 +84,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun PluginsSettingsPageContent(
     modifier: Modifier = Modifier,
+    onPlayCloudStream: (com.nuvio.app.features.streams.StreamItem) -> Unit = {},
 ) {
     LaunchedEffect(Unit) {
         PluginRepository.initialize()
@@ -123,6 +125,8 @@ fun PluginsSettingsPageContent(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        CloudStreamManagerSection(onPlayCloudStream)
+
         NuvioSectionLabel(stringResource(Res.string.plugins_section_overview))
         NuvioSurfaceCard {
             Row(

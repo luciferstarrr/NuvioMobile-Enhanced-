@@ -2016,7 +2016,35 @@ internal fun MainAppContent(
                 if (AppFeaturePolicy.pluginsEnabled) {
                     entry<PluginsSettingsRoute> { route ->
                         SettingsDestination(route, navController) { onBack ->
-                            PluginsSettingsScreen(onBack = onBack)
+                            PluginsSettingsScreen(
+                                onBack = onBack,
+                                onPlayCloudStream = { stream ->
+                                    stream.playableDirectUrl?.let { sourceUrl ->
+                                        val playbackTitle = stream.title?.takeIf { it.isNotBlank() }
+                                            ?: stream.name?.takeIf { it.isNotBlank() }
+                                            ?: "CloudStream"
+                                        val launchId = PlayerLaunchStore.put(
+                                            PlayerLaunch(
+                                                profileId = activePlaybackProfileId,
+                                                title = playbackTitle,
+                                                sourceUrl = sourceUrl,
+                                                sourceHeaders = stream.behaviorHints.proxyHeaders?.request.orEmpty(),
+                                                externalSubtitles = stream.externalSubtitles,
+                                                streamType = stream.streamType,
+                                                streamTitle = playbackTitle,
+                                                streamSubtitle = stream.description,
+                                                providerName = stream.sourceName ?: "CloudStream",
+                                                providerAddonId = stream.addonId,
+                                                contentType = "movie",
+                                                parentMetaId = "cloudstream:${stream.addonId}",
+                                                parentMetaType = "movie",
+                                                stream = stream,
+                                            ),
+                                        )
+                                        navController.navigate(PlayerRoute(launchId = launchId, title = playbackTitle))
+                                    }
+                                },
+                            )
                         }
                     }
                     entry<PluginProviderTestRoute> { route ->
