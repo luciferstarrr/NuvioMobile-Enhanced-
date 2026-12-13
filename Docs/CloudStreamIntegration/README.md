@@ -135,3 +135,8 @@ A source-level ABI review found that CloudStream's upstream `VideoClickAction` i
 ### Settings UI wiring (initial management surface)
 
 The Full distribution's existing Plugins settings page now includes a CloudStream 3 section. On Android Full it supports entering an HTTPS repository manifest URL, listing repository extensions, installing and loading a selected `.cs3`, listing installed packages, explicit load/unload/remove actions, and viewing loaded provider names/languages/types. The shared Full settings page calls a platform expect/actual composable: Android Full provides the manager UI, while iOS Full intentionally renders no CloudStream UI because `.cs3` execution is Android-only. This is an initial management surface; provider search currently reports result counts and does not yet present selectable results or launch playback. No build or playback verification is claimed.
+
+
+### Search and extraction UI update
+
+The Android Full management section now renders native CloudStream search hits (provider, result title and result URL). A selected hit can be passed to the existing provider bridge `loadLinks` path; extracted links are adapted to Nuvio `StreamItem` values and displayed with quality/language/subtitle metadata and a copy-URL action. Provider snapshots refresh when the section opens. This completes visible search-result selection and extraction inspection, but the settings section does not yet navigate to `PlayerRoute`; direct Nuvio player launch remains a separate integration task. No APK build or playback test has been verified.
