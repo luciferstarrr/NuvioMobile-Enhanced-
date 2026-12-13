@@ -188,7 +188,7 @@ object CloudStreamAndroidExtensionRuntime {
     @Synchronized
     fun unload(internalName: String): Result {
         val safeName = internalName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val extension = loaded.remove(safeName)
+        val extension = loaded[safeName]
             ?: return Result.Failure("Extension was not loaded.")
         val pluginPath = extension.installed.file.absolutePath
         val unloadError = runCatching {
@@ -202,6 +202,9 @@ object CloudStreamAndroidExtensionRuntime {
 
         val error = unloadError ?: registryError
         return if (error == null) {
+            // Retain the loaded entry on cleanup failure so callers cannot replace or
+            // delete a package while the old class loader may still be active.
+            loaded.remove(safeName, extension)
             Result.Success(extension.installed, loaded = false)
         } else {
             Result.Failure("CloudStream plugin unload failed: ${error.cause?.message ?: error.message}", error)
