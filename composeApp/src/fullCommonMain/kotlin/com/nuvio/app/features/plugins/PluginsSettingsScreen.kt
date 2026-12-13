@@ -84,6 +84,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun PluginsSettingsPageContent(
     modifier: Modifier = Modifier,
+    onPlayCloudStream: (com.nuvio.app.features.streams.StreamItem) -> Unit = {},
 ) {
     LaunchedEffect(Unit) {
         PluginRepository.initialize()
@@ -124,7 +125,7 @@ fun PluginsSettingsPageContent(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CloudStreamManagerSection()
+        CloudStreamManagerSection(onPlayCloudStream)
 
         NuvioSectionLabel(stringResource(Res.string.plugins_section_overview))
         NuvioSurfaceCard {
