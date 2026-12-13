@@ -130,3 +130,8 @@ A source-level ABI review found that CloudStream's upstream `VideoClickAction` i
 ### Full Android provider manager facade
 
 `CloudStreamManager` now provides a single Full-Android orchestration API for repository loading, verified `.cs3` download, install-and-load, installed-package listing, explicit load/unload/remove, provider discovery, provider search, and extraction into Nuvio `StreamItem` objects. The facade delegates to the existing bounded HTTPS downloader, archive installer, lifecycle-aware runtime, provider bridge, and stream adapter; it does not bypass those checks. A package that installs successfully but fails to load remains installed and returns an explicit partial-success error so the user can retry or remove it. This is a callable integration layer, not yet a finished settings screen or proof of successful playback. Build and real extension smoke tests remain required.
+
+
+### Settings UI wiring (initial management surface)
+
+The Full distribution's existing Plugins settings page now includes a CloudStream 3 section. On Android Full it supports entering an HTTPS repository manifest URL, listing repository extensions, installing and loading a selected `.cs3`, listing installed packages, explicit load/unload/remove actions, and viewing loaded provider names/languages/types. The shared Full settings page calls a platform expect/actual composable: Android Full provides the manager UI, while iOS Full intentionally renders no CloudStream UI because `.cs3` execution is Android-only. This is an initial management surface; provider search currently reports result counts and does not yet present selectable results or launch playback. No build or playback verification is claimed.
