@@ -46,6 +46,10 @@ internal actual fun CloudStreamManagerSection() {
 
     fun refreshInstalled() { installed = CloudStreamManager.installed(context) }
 
+    LaunchedEffect(Unit) {
+        providers = CloudStreamManager.providers()
+    }
+
     NuvioSectionLabel("CloudStream 3 extensions")
     NuvioSurfaceCard {
         Text(
