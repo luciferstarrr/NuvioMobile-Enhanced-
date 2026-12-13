@@ -101,6 +101,7 @@ object CloudStreamAndroidExtensionRuntime {
             return Result.Success(metadata, loaded = true)
         }
         var pluginPath: String? = null
+        var pluginInstance: com.lagradost.cloudstream3.plugins.Plugin? = null
         return try {
             val pluginBase = runCatching { context.classLoader.loadClass("com.lagradost.cloudstream3.plugins.Plugin") }.getOrElse {
                 return Result.Failure(
@@ -121,6 +122,7 @@ object CloudStreamAndroidExtensionRuntime {
                 return Result.Failure("Plugin class does not extend CloudStream Android Plugin.")
             }
             val instance = pluginClass.getDeclaredConstructor().newInstance() as com.lagradost.cloudstream3.plugins.Plugin
+            pluginInstance = instance
             // Match CloudStream's PluginManager contract: assign the full package path
             // before load(), because BasePlugin registration tags providers with filename.
             instance.filename = file.absolutePath
@@ -141,6 +143,9 @@ object CloudStreamAndroidExtensionRuntime {
             loaded[safeName] = loadedExtension
             Result.Success(metadata, loaded = true)
         } catch (error: Throwable) {
+            // A provider may have registered successfully before a later load() step
+            // throws. Run the extension cleanup hook, then always clear host registries.
+            pluginInstance?.let { instance -> runCatching { instance.beforeUnload() } }
             pluginPath?.let { path -> runCatching { unregisterPluginRegistrations(path) } }
             Result.Failure("CloudStream plugin load failed: ${error.cause?.message ?: error.message}", error)
         }
