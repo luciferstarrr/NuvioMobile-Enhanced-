@@ -145,3 +145,6 @@ The Android Full management section now renders native CloudStream search hits (
 ### Nuvio player handoff update
 
 Extracted CloudStream `StreamItem` entries now expose a **Play in Nuvio** action. The callback is propagated from the Android Full settings surface through the existing Plugins settings page to `MainAppContent`, which creates a standard `PlayerLaunch` carrying the direct URL, request headers, external subtitles, stream type, provider identity, and stream model, then navigates to the existing `PlayerRoute`. This reuses Nuvio's player rather than adding a second playback engine. The current handoff is direct-stream only; DRM-bearing CloudStream links remain filtered, and no successful runtime playback/build has yet been verified.
+
+
+The player callback is now wired end-to-end: the Android Full CloudStream section emits the selected `StreamItem`; the Full settings platform implementation passes it through `PluginsSettingsScreen`; and `MainAppContent` builds a `PlayerLaunch` and navigates to `PlayerRoute`. Store/App Store platform implementations keep the callback contract but do not expose CloudStream execution. This source wiring is committed, but compilation and device playback remain unverified.
