@@ -566,9 +566,9 @@ kotlin {
                 implementation(libs.mpv.android.lib)
                 implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("lib-*.aar"))))
                 if (androidDistribution == "full") {
-                    // Official CloudStream plugin API, pinned to the audited upstream revision.
-                    // This supplies BasePlugin, MainAPI, ExtractorApi and provider registries to .cs3.
-                    implementation("com.github.recloudstream.cloudstream:library:4e4ab0848b455853c198e533392cbc7e491de469")
+                    // Pinned official CloudStream Android runtime API snapshot (GPL-3.0).
+                    // Bundling avoids JitPack availability/timeouts and supplies the real app-side Plugin ABI.
+                    implementation(files("libs/cloudstream-runtime-api-4.8.0-3496e5f.aar"))
                     implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
                     implementation(libs.ksoup)
                 }
