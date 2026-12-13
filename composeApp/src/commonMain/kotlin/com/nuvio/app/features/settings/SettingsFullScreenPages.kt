@@ -172,6 +172,7 @@ fun AddonsSettingsScreen(
 @Composable
 fun PluginsSettingsScreen(
     onBack: () -> Unit,
+    onPlayCloudStream: (com.nuvio.app.features.streams.StreamItem) -> Unit = {},
 ) {
     if (!AppFeaturePolicy.pluginsEnabled) {
         AddonsSettingsScreen(onBack = onBack)
@@ -191,7 +192,7 @@ fun PluginsSettingsScreen(
                 onBack = onBack,
             )
         }
-        pluginsSettingsContent()
+        pluginsSettingsContent(onPlayCloudStream)
     }
 }
 
