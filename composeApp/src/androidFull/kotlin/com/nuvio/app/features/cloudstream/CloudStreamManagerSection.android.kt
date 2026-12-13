@@ -147,23 +147,41 @@ internal actual fun CloudStreamManagerSection(onPlayStream: (StreamItem) -> Unit
                         text = "Unload",
                         enabled = !busy,
                         onClick = {
-                            status = when (val result = CloudStreamManager.unload(extension.internalName)) {
-                                is CloudStreamManager.OperationResult.Success -> result.message
-                                is CloudStreamManager.OperationResult.Failure -> result.message
+                            busy = true
+                            scope.launch {
+                                try {
+                                    status = when (val result = CloudStreamManager.unload(extension.internalName)) {
+                                        is CloudStreamManager.OperationResult.Success -> result.message
+                                        is CloudStreamManager.OperationResult.Failure -> result.message
+                                    }
+                                    providers = CloudStreamManager.providers()
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Unable to refresh CloudStream providers."
+                                } finally {
+                                    busy = false
+                                }
                             }
-                            providers = CloudStreamManager.providers()
                         },
                     )
                     NuvioPrimaryButton(
                         text = "Remove",
                         enabled = !busy,
                         onClick = {
-                            status = when (val result = CloudStreamManager.remove(context, extension.internalName)) {
-                                is CloudStreamManager.OperationResult.Success -> result.message
-                                is CloudStreamManager.OperationResult.Failure -> result.message
+                            busy = true
+                            scope.launch {
+                                try {
+                                    status = when (val result = CloudStreamManager.remove(context, extension.internalName)) {
+                                        is CloudStreamManager.OperationResult.Success -> result.message
+                                        is CloudStreamManager.OperationResult.Failure -> result.message
+                                    }
+                                    refreshInstalled()
+                                    providers = CloudStreamManager.providers()
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Unable to refresh CloudStream providers."
+                                } finally {
+                                    busy = false
+                                }
                             }
-                            refreshInstalled()
-                            providers = CloudStreamManager.providers()
                         },
                     )
                 }
