@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import com.nuvio.app.features.streams.StreamItem
 
 @Composable
-internal actual fun CloudStreamManagerSection() {
+internal actual fun CloudStreamManagerSection(onPlayStream: (StreamItem) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -237,6 +237,11 @@ internal actual fun CloudStreamManagerSection() {
                     NuvioPrimaryButton(
                         text = "Copy stream URL",
                         onClick = { stream.url?.let { clipboard.setText(AnnotatedString(it)) } },
+                    )
+                    NuvioPrimaryButton(
+                        text = "Play in Nuvio",
+                        enabled = !stream.url.isNullOrBlank(),
+                        onClick = { onPlayStream(stream) },
                     )
                 }
             }
