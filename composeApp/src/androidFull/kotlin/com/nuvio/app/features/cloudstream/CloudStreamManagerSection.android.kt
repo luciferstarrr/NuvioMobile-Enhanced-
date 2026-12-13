@@ -74,11 +74,16 @@ internal actual fun CloudStreamManagerSection(onPlayStream: (StreamItem) -> Unit
                 busy = true
                 status = null
                 scope.launch {
-                    when (val result = CloudStreamManager.loadRepository(repositoryUrl.trim())) {
-                        is CloudStreamRepositoryResult.Success -> { listing = result.listing; status = "${result.listing.plugins.size} extensions found in ${result.listing.repository.name}." }
-                        is CloudStreamRepositoryResult.Failure -> status = result.message
+                    try {
+                        when (val result = CloudStreamManager.loadRepository(repositoryUrl.trim())) {
+                            is CloudStreamRepositoryResult.Success -> { listing = result.listing; status = "${result.listing.plugins.size} extensions found in ${result.listing.repository.name}." }
+                            is CloudStreamRepositoryResult.Failure -> status = result.message
+                        }
+                    } catch (error: Exception) {
+                        status = error.message ?: "Unable to load CloudStream repository."
+                    } finally {
+                        busy = false
                     }
-                    busy = false
                 }
             },
         )
@@ -102,13 +107,18 @@ internal actual fun CloudStreamManagerSection(onPlayStream: (StreamItem) -> Unit
                         onClick = {
                             busy = true
                             scope.launch {
-                                status = when (val result = CloudStreamManager.installAndLoad(context, plugin)) {
-                                    is CloudStreamManager.OperationResult.Success -> result.message
-                                    is CloudStreamManager.OperationResult.Failure -> result.message
+                                try {
+                                    status = when (val result = CloudStreamManager.installAndLoad(context, plugin)) {
+                                        is CloudStreamManager.OperationResult.Success -> result.message
+                                        is CloudStreamManager.OperationResult.Failure -> result.message
+                                    }
+                                    refreshInstalled()
+                                    providers = CloudStreamManager.providers()
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Unable to install or load CloudStream extension."
+                                } finally {
+                                    busy = false
                                 }
-                                refreshInstalled()
-                                providers = CloudStreamManager.providers()
-                                busy = false
                             }
                         },
                     )
@@ -134,12 +144,17 @@ internal actual fun CloudStreamManagerSection(onPlayStream: (StreamItem) -> Unit
                         onClick = {
                             busy = true
                             scope.launch {
-                                status = when (val result = CloudStreamManager.load(context, extension.internalName)) {
-                                    is CloudStreamManager.OperationResult.Success -> result.message
-                                    is CloudStreamManager.OperationResult.Failure -> result.message
+                                try {
+                                    status = when (val result = CloudStreamManager.load(context, extension.internalName)) {
+                                        is CloudStreamManager.OperationResult.Success -> result.message
+                                        is CloudStreamManager.OperationResult.Failure -> result.message
+                                    }
+                                    providers = CloudStreamManager.providers()
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Unable to load CloudStream extension."
+                                } finally {
+                                    busy = false
                                 }
-                                providers = CloudStreamManager.providers()
-                                busy = false
                             }
                         },
                     )
